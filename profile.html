@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Profil Kamu</title>
+
+<!-- apply theme early -->
+<script>
+  (function(){
+    const t = localStorage.getItem('theme') || 'banana';
+    if(t==='strawberry'){
+      document.documentElement.classList.add('dark-theme');
+      // also add to body when body exists
+      if(document.body) document.body.classList.add('dark-theme');
+    }
+  })();
+</script>
+
+<style>
+:root{
+  --bg:#FFF8D6; --text:#5a4b2e; --card:#FFF3C4; --border:#F4C361;
+  --button:#F9D97B; --button-hover:#F4C361; --danger:#FFB7B7; --danger-text:#6B0000;
+}
+.dark-theme{
+  --bg:#1e1e1e; --text:#ffe4ec; --card:#2a1f24; --border:#e2aaba;
+  --button:#b36b85; --button-hover:#c07895; --danger:#8f3a4f; --danger-text:#ffd5dc;
+}
+*{box-sizing:border-box}
+body{background:var(--bg); color:var(--text); font-family:Arial,Helvetica,sans-serif; max-width:900px; margin:0 auto; padding:20px; padding-bottom:120px; transition:background .18s, color .18s}
+h2{margin:0 0 8px}
+.profile-photo-wrap{display:flex; gap:20px; align-items:center; margin:16px 0}
+#avatar-preview{width:120px; height:120px; border-radius:50%; object-fit:cover; border:4px solid var(--border); box-shadow:0 6px 12px rgba(0,0,0,0.08)}
+#btn-delete-avatar{height:44px; padding:10px 14px; border-radius:8px}
+input,textarea{width:100%; padding:10px; margin-top:6px; border-radius:8px; border:1px solid var(--border); background:var(--card); color:var(--text)}
+input:focus, textarea:focus{outline:none; box-shadow:0 0 0 4px rgba(0,0,0,0.03)}
+button{padding:10px 16px; border-radius:10px; border:none; background:var(--button); color:var(--text); font-weight:700; cursor:pointer; margin-top:8px; box-shadow:0 4px 0 rgba(0,0,0,0.06)}
+button:hover{background:var(--button-hover)}
+.danger{background:var(--danger) !important; color:var(--danger-text) !important}
+.bottom-nav{position:fixed; left:0; right:0; bottom:0; display:flex; justify-content:space-around; background:var(--card); border-top:2px solid var(--border); padding:10px 0; box-shadow:0 -6px 12px rgba(0,0,0,0.06)}
+.bottom-nav a{color:var(--text); text-decoration:none; font-weight:700; font-size:13px; text-align:center}
+.nav-icon{display:block;font-size:20px}
+.note-box{background:var(--card); border-radius:10px; padding:14px; border:1px solid var(--border); margin-bottom:14px}
+.page-space{height:80px}
+
+/* DARK THEME tweaks for specific buttons */
+.dark-theme button, .dark-theme .view-btn, .dark-theme .pin-btn, .dark-theme #btn-add {
+  background:#b36b85 !important; color:#ffe4ec !important; border:1px solid #e2aaba !important;
+}
+.dark-theme .danger { background:#8f3a4f !important; color:#ffd5dc !important; border-color:#c06a7d !important; }
+
+@media(max-width:600px){
+  .profile-photo-wrap{flex-direction:column; align-items:flex-start}
+}
+</style>
+</head>
+<body>
+
+<h2>Profil Kamu</h2>
+<p id="email-info">Memuat...</p>
+
+<h3>Foto Profil</h3>
+<div class="profile-photo-wrap">
+  <img id="avatar-preview" src="https://via.placeholder.com/120" alt="Avatar">
+  <button id="btn-delete-avatar" class="danger">🍌 Hapus Foto</button>
+</div>
+
+<input type="file" id="avatar-file" accept="image/*">
+<button id="btn-upload-avatar">Upload Foto</button>
+
+<h3>Update Email</h3>
+<input id="new-email" placeholder="Email baru...">
+<button id="btn-update-email">✉️ Update Email</button>
+
+<h3>Update Password</h3>
+<input id="new-pass" type="password" placeholder="Password baru...">
+<button id="btn-update-pass">🔒 Update Password</button>
+
+<h3>Hapus Akun</h3>
+<button class="danger" id="btn-delete">❌ Hapus Akun</button>
+
+<div class="page-space"></div>
+
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const supabase = createClient(
+  "https://ijcfzawvwmonssujnksp.supabase.co",
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlqY2Z6YXd2d21vbnNzdWpua3NwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjE4OTgzNDIsImV4cCI6MjA3NzQ3NDM0Mn0.AQGYCWbxZrE3wP7O8O1i8Ur81iWt2AeUAY7nZtMTdwM"
+);
+
+/* THEME helpers */
+function getDeleteEmoji(){ return document.documentElement.classList.contains('dark-theme') ? '🍓' : '🍌'; }
+function updateThemeIcons(){
+  const b = document.getElementById('btn-delete-avatar');
+  if(b) b.innerText = `${getDeleteEmoji()} Hapus Foto`;
+}
+function applyThemeFromStorage(){
+  const t = localStorage.getItem('theme') || 'banana';
+  if(t === 'strawberry'){
+    document.documentElement.classList.add('dark-theme');
+    document.body.classList.add('dark-theme');
+  } else {
+    document.documentElement.classList.remove('dark-theme');
+    document.body.classList.remove('dark-theme');
+  }
+  updateThemeIcons();
+}
+applyThemeFromStorage();
+
+/* LOAD user & profile */
+async function loadProfile(){
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
+  if(!user) return window.location.href = 'index.html';
+  document.getElementById('email-info').innerText = 'Email: ' + user.email;
+  document.getElementById('new-email').value = user.email;
+  const { data: profile } = await supabase.from('profiles').select('avatar_url').eq('id', user.id).single();
+  if(profile?.avatar_url) document.getElementById('avatar-preview').src = profile.avatar_url + '?t=' + Date.now();
+}
+await loadProfile();
+
+/* UPLOAD */
+document.getElementById('btn-upload-avatar').onclick = async () => {
+  const file = document.getElementById('avatar-file').files[0];
+  if(!file) return alert('Pilih foto dulu!');
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session.user;
+  const ext = file.name.split('.').pop();
+  const fileName = `${user.id}-${Date.now()}.${ext}`;
+  const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, file);
+  if(uploadError) return alert('Gagal upload: ' + uploadError.message);
+  const { data: publicURL } = supabase.storage.from('avatars').getPublicUrl(fileName);
+  await supabase.from('profiles').update({ avatar_url: publicURL.publicUrl }).eq('id', user.id);
+  document.getElementById('avatar-preview').src = publicURL.publicUrl + '?t=' + Date.now();
+  alert('Foto profil diperbarui!');
+};
+
+/* DELETE avatar (immediate DOM update) */
+document.getElementById('btn-delete-avatar').onclick = async () => {
+  if(!confirm('Yakin ingin menghapus foto profil?')) return;
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session.user;
+  const { error } = await supabase.from('profiles').update({ avatar_url: null }).eq('id', user.id);
+  if(error){ alert('Gagal menghapus foto!'); return; }
+  const img = document.getElementById('avatar-preview');
+  img.src = 'https://via.placeholder.com/120?t=' + Date.now();
+  alert('Foto profil berhasil dihapus!');
+};
+
+/* UPDATE email & password */
+document.getElementById('btn-update-email').onclick = async () => {
+  const newEmail = document.getElementById('new-email').value.trim();
+  if(!newEmail) return alert('Email kosong!');
+  const { error } = await supabase.auth.updateUser({ email: newEmail });
+  if(error) alert(error.message); else alert('Email diperbarui! Cek verifikasi.');
+};
+document.getElementById('btn-update-pass').onclick = async () => {
+  const newPass = document.getElementById('new-pass').value;
+  if(!newPass) return alert('Password kosong!');
+  const { error } = await supabase.auth.updateUser({ password: newPass });
+  if(error) alert(error.message); else alert('Password diperbarui!');
+};
+
+/* DELETE account (Edge Function) */
+document.getElementById('btn-delete').onclick = async () => {
+  if(!confirm('Yakin hapus akun? Semua data akan hilang.')) return;
+  const { data: { session } } = await supabase.auth.getSession();
+  const res = await fetch('https://ijcfzawvwmonssujnksp.supabase.co/functions/v1/rapid-handler', {
+    method:'POST', headers:{ 'Authorization': `Bearer ${session.access_token}` }
+  });
+  if(!res.ok){ alert('Gagal menghapus akun'); return; }
+  alert('Akun berhasil dihapus.');
+  await supabase.auth.signOut();
+  window.location.href = 'index.html';
+};
+
+/* expose theme toggle for bottom nav */
+window.toggleTheme = function(){
+  const now = document.documentElement.classList.contains('dark-theme') ? 'banana' : 'strawberry';
+  localStorage.setItem('theme', now);
+  applyThemeFromStorage();
+};
+</script>
+
+<!-- bottom nav -->
+<div class="bottom-nav">
+  <a href="dashboard.html"><span class="nav-icon">🏠</span>Home</a>
+  <a href="profile.html"><span class="nav-icon">👤</span>Profil</a>
+  <a href="#" onclick="toggleTheme(); return false;"><span class="nav-icon">🌓</span> Tema</a>
+</div>
+
+</body>
+</html>

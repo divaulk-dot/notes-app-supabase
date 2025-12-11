@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Dashboard</title>
+
+<!-- apply theme early -->
+<script>
+  (function(){
+    const t = localStorage.getItem('theme') || 'banana';
+    if(t==='strawberry'){
+      document.documentElement.classList.add('dark-theme');
+      if(document.body) document.body.classList.add('dark-theme');
+    }
+  })();
+</script>
+
+<style>
+:root{
+  --bg:#FFF8D6; --text:#5a4b2e; --card:#FFF3C4; --border:#F4C361; --button:#F9D97B; --button-hover:#F4C361; --danger:#FFB7B7; --danger-text:#6B0000;
+}
+.dark-theme{
+  --bg:#1e1e1e; --text:#ffe4ec; --card:#2a1f24; --border:#e2aaba; --button:#b36b85; --button-hover:#c07895; --danger:#8f3a4f; --danger-text:#ffd5dc;
+}
+
+/* base */
+*{box-sizing:border-box}
+body{background:var(--bg); color:var(--text); font-family:Arial,Helvetica,sans-serif; margin:0 auto; max-width:900px; padding:20px; padding-bottom:120px; transition:background .18s,color .18s}
+h2{margin:0}
+input,textarea{width:100%; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--card); color:var(--text); margin-top:8px}
+button{padding:10px 16px; border-radius:10px; border:none; background:var(--button); color:var(--text); font-weight:700; cursor:pointer; margin-top:8px}
+button:hover{background:var(--button-hover)}
+#dashboard-avatar{width:45px; height:45px; border-radius:50%; object-fit:cover; border:3px solid var(--border); float:right; cursor:pointer}
+.bottom-nav{position:fixed; left:0; right:0; bottom:0; display:flex; justify-content:space-around; background:var(--card); border-top:2px solid var(--border); padding:10px 0; box-shadow:0 -6px 12px rgba(0,0,0,0.06); z-index:999}
+.bottom-nav a{color:var(--text); text-decoration:none; font-weight:700}
+.note-box{background:var(--card); border-radius:10px; padding:14px; border:1px solid var(--border); margin-bottom:14px}
+.note-actions{display:flex; gap:10px; margin-top:12px; flex-wrap:wrap}
+.pin-btn{background:var(--button); border:1px solid var(--border); color:var(--text); padding:8px 14px; border-radius:8px; cursor:pointer; transition:transform .12s}
+.pin-btn.pinned{background:var(--button-hover)}
+.view-btn{padding:8px 14px; background:var(--button); border-radius:8px; font-weight:700; border:1px solid var(--border); cursor:pointer}
+.view-btn.active{background:var(--button-hover)}
+.danger{background:var(--danger) !important; color:var(--danger-text) !important}
+
+/* dark theme specifics */
+.dark-theme button, .dark-theme .view-btn, .dark-theme .pin-btn { background:var(--button) !important; color:var(--text) !important; }
+.dark-theme .danger { background:var(--danger) !important; color:var(--danger-text) !important; }
+
+.grid-mode{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px}
+@media(max-width:600px){ #dashboard-avatar{float:none; display:block; margin:10px 0} }
+</style>
+</head>
+<body>
+
+<img id="dashboard-avatar" src="https://via.placeholder.com/40" alt="Avatar" onclick="window.location.href='profile.html'">
+
+<h2>Dashboard</h2>
+<p id="info">Memuat...</p>
+
+<h3>Tambah Catatan Baru</h3>
+<div id="form-add">
+  <input id="new-title" placeholder="Judul catatan">
+  <textarea id="new-body" placeholder="Isi catatan"></textarea>
+  <button id="btn-add">💾 Simpan Catatan</button>
+</div>
+
+<hr>
+
+<h3>Catatan Kamu:</h3>
+<input id="search" placeholder="Cari catatan..." />
+<div style="margin:10px 0">
+  <button class="view-btn active" id="btn-list">List View</button>
+  <button class="view-btn" id="btn-grid">Grid View</button>
+</div>
+
+<div id="notes">Memuat...</div>
+
+<br><br>
+<button id="logout">🚪 Logout</button>
+
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const supabase = createClient(
+  "https://ijcfzawvwmonssujnksp.supabase.co",
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlqY2Z6YXd2d21vbnNzdWpua3NwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjE4OTgzNDIsImV4cCI6MjA3NzQ3NDM0Mn0.AQGYCWbxZrE3wP7O8O1i8Ur81iWt2AeUAY7nZtMTdwM"
+);
+
+/* THEME helpers */
+function getDeleteEmoji(){ return document.documentElement.classList.contains('dark-theme') ? '🍓' : '🍌'; }
+function updateThemeIcons(){
+  document.querySelectorAll('.note-delete-btn').forEach(b => b.innerText = `${getDeleteEmoji()} Hapus`);
+  document.querySelectorAll('.note-pin-btn').forEach(b => {
+    const pinned = b.dataset.pinned === 'true';
+    b.innerText = pinned ? '📌 Unpin' : '📌 Pin';
+    b.classList.toggle('pinned', pinned);
+  });
+}
+function applyThemeFromStorage(){
+  const t = localStorage.getItem('theme') || 'banana';
+  if(t==='strawberry') document.documentElement.classList.add('dark-theme');
+  else document.documentElement.classList.remove('dark-theme');
+}
+applyThemeFromStorage();
+
+/* AUTH & UI */
+const { data: { session } } = await supabase.auth.getSession();
+const user = session?.user;
+if(!user) window.location.href = 'index.html';
+document.getElementById('info').innerText = 'Login sebagai: ' + user.email;
+
+/* Avatar */
+async function loadAvatar(){
+  const { data: profile } = await supabase.from('profiles').select('avatar_url').eq('id', user.id).single();
+  if(profile?.avatar_url) document.getElementById('dashboard-avatar').src = profile.avatar_url + '?t=' + Date.now();
+}
+await loadAvatar();
+
+/* NOTES logic */
+let allNotes = [];
+
+function escapeHtml(s){ return s?.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') || ''; }
+
+function renderNotes(list){
+  const area = document.getElementById('notes');
+  if(!list.length){ area.innerHTML = 'Tidak ada catatan.'; return; }
+  area.innerHTML = '';
+  list.forEach(n => {
+    const pinnedClass = n.is_pinned ? 'pinned' : '';
+    area.insertAdjacentHTML('beforeend', `
+      <div class="note-box ${pinnedClass}">
+        <b>${escapeHtml(n.title)}</b><br>
+        ${escapeHtml(n.body)}<br>
+        <div class="note-actions">
+          <button class="pin-btn note-pin-btn" data-id="${n.id}" data-pinned="${n.is_pinned}">${n.is_pinned ? '📌 Unpin' : '📌 Pin'}</button>
+          <button class="note-edit-btn" onclick="editNote('${n.id}', '${escapeHtml(n.title)}', \`${escapeHtml(n.body)}\`)">✏️ Edit</button>
+          <button class="danger note-delete-btn" data-id="${n.id}">${getDeleteEmoji()} Hapus</button>
+        </div>
+      </div>
+    `);
+  });
+
+  // bind actions
+  document.querySelectorAll('.note-delete-btn').forEach(btn => {
+    btn.onclick = async () => {
+      if(!confirm('Yakin hapus catatan ini?')) return;
+      await supabase.from('notes').delete().eq('id', btn.dataset.id);
+      loadNotes();
+    };
+  });
+  document.querySelectorAll('.note-pin-btn').forEach(btn => {
+    btn.onclick = async () => {
+      const id = btn.dataset.id;
+      const cur = btn.dataset.pinned === 'true';
+      await supabase.from('notes').update({ is_pinned: !cur }).eq('id', id);
+      loadNotes();
+    };
+  });
+  updateThemeIcons();
+}
+
+async function loadNotes(){
+  const { data } = await supabase.from('notes').select('*').eq('user_id', user.id).order('is_pinned',{ascending:false}).order('created_at',{ascending:false});
+  allNotes = data || [];
+  renderNotes(allNotes);
+}
+await loadNotes();
+
+/* search */
+document.getElementById('search').oninput = e => {
+  const key = e.target.value.toLowerCase();
+  renderNotes(allNotes.filter(n => n.title.toLowerCase().includes(key) || n.body.toLowerCase().includes(key)));
+};
+
+/* grid / list */
+document.getElementById('btn-list').onclick = () => {
+  document.getElementById('notes').classList.remove('grid-mode');
+  document.getElementById('btn-list').classList.add('active');
+  document.getElementById('btn-grid').classList.remove('active');
+};
+document.getElementById('btn-grid').onclick = () => {
+  document.getElementById('notes').classList.add('grid-mode');
+  document.getElementById('btn-grid').classList.add('active');
+  document.getElementById('btn-list').classList.remove('active');
+};
+
+/* add note */
+document.getElementById('btn-add').onclick = async () => {
+  const t = document.getElementById('new-title').value.trim();
+  const b = document.getElementById('new-body').value.trim();
+  if(!t) return alert('Judul kosong!');
+  await supabase.from('notes').insert([{ user_id:user.id, title:t, body:b }]);
+  document.getElementById('new-title').value = ''; document.getElementById('new-body').value = '';
+  loadNotes();
+};
+
+/* edit, exposed globally for inline onclick */
+window.editNote = async (id, oldTitle, oldBody) => {
+  const t = prompt('Ubah judul:', oldTitle);
+  if(t === null) return;
+  const b = prompt('Ubah isi:', oldBody);
+  if(b === null) return;
+  await supabase.from('notes').update({ title:t, body:b }).eq('id', id);
+  loadNotes();
+};
+
+/* logout */
+document.getElementById('logout').onclick = async () => {
+  await supabase.auth.signOut();
+  window.location.href = 'index.html';
+};
+
+/* theme toggle for bottom nav */
+window.toggleTheme = function(){
+  const now = document.documentElement.classList.contains('dark-theme') ? 'banana' : 'strawberry';
+  localStorage.setItem('theme', now);
+  applyThemeFromStorage();
+  updateThemeIcons();
+};
+</script>
+
+<!-- bottom nav -->
+<div class="bottom-nav">
+  <a href="dashboard.html"><span class="nav-icon">🏠</span>Home</a>
+  <a href="profile.html"><span class="nav-icon">👤</span>Profil</a>
+  <a href="#" onclick="toggleTheme(); return false;"><span class="nav-icon">🌓</span>Tema</a>
+</div>
+
+</body>
+</html>
